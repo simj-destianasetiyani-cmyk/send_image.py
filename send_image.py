@@ -1,29 +1,39 @@
 import base64
-import csv
-import io
+import json
 import os
+import urllib.parse
 import urllib.request
 from playwright.sync_api import sync_playwright
 
-SPREADSHEET_ID = "1uXRO3C6tputyZsnoye7_3nZlEBPaUXaqH7_ROJBS9hs"
-GID = "1685888951"
+WEBAPP_URL = os.environ.get(
+    "SHEET_WEBAPP_URL",
+    "https://script.google.com/macros/s/GANTI_DENGAN_ID_WEBAPP_ANDA/exec",
+)
+API_TOKEN = os.environ.get(
+    "SHEET_API_TOKEN",
+    "PerformAgent2026_SeaTalk_98a1z",
+)
 SEATALK_WEBHOOK = os.environ.get(
     "SEATALK_WEBHOOK_URL",
     "https://openapi.seatalk.io/webhook/group/GRBOBj1cSWKEOSFKotrRcQ",
 )
 
-CSV_URL = (
-    f"https://docs.google.com/spreadsheets/d/{SPREADSHEET_ID}/export"
-    f"?format=csv&gid={GID}&range=A1:P18"
-)
-
 
 def fetch_rows():
-    req = urllib.request.Request(CSV_URL, headers={"User-Agent": "Mozilla/5.0"})
+    query = urllib.parse.urlencode({"token": API_TOKEN})
+    sep = "&" if "?" in WEBAPP_URL else "?"
+    full_url = f"{WEBAPP_URL}{sep}{query}"
+
+    req = urllib.request.Request(full_url, headers={"User-Agent": "Mozilla/5.0"})
     with urllib.request.urlopen(req, timeout=30) as resp:
         raw_text = resp.read().decode("utf-8", errors="replace")
-    reader = csv.reader(io.StringIO(raw_text))
-    return [row for row in reader if any(cell.strip() for cell in row)]
+
+    data = json.loads(raw_text)
+    if "error" in data:
+        raise RuntimeError(f"Web App error: {data['error']}")
+
+    rows = data.get("rows", [])
+    return [row for row in rows if any(str(cell).strip() for cell in row)]
 
 
 def clean_cell(val: str) -> str:
